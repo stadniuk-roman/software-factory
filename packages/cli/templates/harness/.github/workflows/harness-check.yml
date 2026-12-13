@@ -1,0 +1,63 @@
+# Harness gate: runs docs, architecture and the docs/TESTING.md commands on
+# every PR. No path filter on purpose: code-only changes can break
+# architecture rules or the commands the docs promise.
+# edited/labeled/unlabeled re-run the checks when the PR body or labels change (intake and gate overrides).
+# It reads no secret: sf-harness comes from the public npm registry, so forks and Dependabot run it too.
+name: harness-check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  push:
+    branches: [main]
+
+# PRs can edit docs/TESTING.md, whose commands run below: keep the token read-only.
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable
+            if yarn --version | grep -q '^1\.'; then yarn install --frozen-lockfile
+            else yarn install --immutable; fi
+          elif [ -f package-lock.json ]; then npm ci
+          else echo "No Node lockfile: sf cannot be installed." && exit 1
+          fi
+      # Blocks added lines that look like credentials. The scanner is the sf version the pull request pins, so require
+      # CODEOWNERS review on package.json, the lockfile and .npmrc (docs/SECURITY.md, Agent boundaries).
+      - name: Secret scan
+        if: github.event_name == 'pull_request'
+        run: {{RUN}} sf scan-secrets --diff "origin/$GITHUB_BASE_REF"
+      # The summary table lands in the job summary: the PR's verification record.
+      - name: Verify (strict)
+        run: {{RUN}} sf verify --strict --summary-file "$GITHUB_STEP_SUMMARY"
+      # These run from the PR's own checkout: make harness-check a required status check and require CODEOWNERS review on package.json, the lockfile, .npmrc and .github/workflows/ (docs/SECURITY.md).
+      # Risk tier from harness.review.json, listed in the job summary.
+      - name: Risk tier
+        if: always() && github.event_name == 'pull_request'
+        run: {{RUN}} sf check risk --base "origin/$GITHUB_BASE_REF" --summary-file "$GITHUB_STEP_SUMMARY"
+      # PR description sections and the tier's diff budget. Reads the PR from the event payload.
+      - name: Intake bar
+        if: always() && github.event_name == 'pull_request'
+        run: {{RUN}} sf check intake --base "origin/$GITHUB_BASE_REF"
+      # Fails changes that skip or delete tests, lower coverage thresholds or weaken workflows (any risk tier); removed assertions and disabled lint rules fail high-risk changes only.
+      - name: Gate changes
+        if: always() && github.event_name == 'pull_request'
+        run: {{RUN}} sf check gates --base "origin/$GITHUB_BASE_REF"
+      # Annotates the PR when a domain's structure changed without its docs. Findings never fail; an undiffable base does.
+      - name: Docs drift
+        if: always() && github.event_name == 'pull_request'
+        run: {{RUN}} sf check drift --base "origin/$GITHUB_BASE_REF"

@@ -1,0 +1,36 @@
+{
+  "$comment": "Risk tiers for review. Read by `{{RUN}} sf check risk`, `{{RUN}} sf check intake` and `{{RUN}} sf check gates`, from the base branch. A change takes the highest tier among its files: high if any file matches tiers.high.globs, low only if every file matches tiers.low.globs, else standard. Globs use the harness.guard.json syntax (name = any depth, a/b or /name = anchored to the root, dir/ = everything under it, ! re-includes). gates are the checks a tier requires, listed in the job summary. maxChangedLines is the diff budget (budgetExclude paths do not count). Add your own sensitive paths to tiers.high.globs; the defaults name only the harness files. Optional: \"verify\": { \"e2eScope\": \"<scope of the E2E row in docs/TESTING.md>\", \"e2eUnaffected\": [\"<regex of paths that cannot affect it>\"] } lets a local `{{RUN}} sf verify` skip that row when the diff against the base touches only docs/, .claude/, .github/, root Markdown or those paths. It is read from the base branch; e2eScope may not name Unit tests or a static row such as Lint.",
+  "tiers": {
+    "low": {
+      "globs": ["/docs/", "*.md", "/test/", "/tests/", "__tests__/", "*.test.*", "*.spec.*"],
+      "gates": ["verify"],
+      "maxChangedLines": 800
+    },
+    "standard": {
+      "gates": ["verify", "review-agent"],
+      "maxChangedLines": 400
+    },
+    "high": {
+      "globs": [
+        "/harness.guard.json",
+        "/harness.review.json",
+        "/.claude/",
+        "/.github/workflows/",
+        "CODEOWNERS"
+      ],
+      "gates": ["verify", "review-agent", "review-adversarial", "human-approval"],
+      "maxChangedLines": 200
+    }
+  },
+  "budgetExclude": [
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "Cargo.lock",
+    "poetry.lock",
+    "uv.lock",
+    "Gemfile.lock",
+    "composer.lock",
+    "go.sum"
+  ]
+}

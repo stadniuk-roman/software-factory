@@ -1,0 +1,9 @@
+{
+  "$comment": "model and maxTokens are pinned on purpose: an eval that moves with the default model measures the model, not your prompt. minPassRate is the share of cases that must pass.",
+  "model": "claude-sonnet-5-5",
+  "maxTokens": 16000,
+  "minPassRate": 1,
+  "targets": {
+    "review-agent": { "prompt": "docs/prompts/review-agent.md" }
+  }
+}

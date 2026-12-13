@@ -1,0 +1,165 @@
+# Weekly doc-gardening pass. Requires the ANTHROPIC_API_KEY repository secret;
+# the job skips itself quietly when the secret is not configured.
+#
+# Threat model: the agent reads repo content that may carry a prompt
+# injection, so treat everything it produces as untrusted.
+#   garden  (read-only token, no persisted credentials): the agent may only
+#           edit the docs map and has no shell beyond the two read-only
+#           checkers — no git at all, since git subcommands can write files
+#           (mv, log/diff --output). Its changes leave the job only as a patch
+#           artifact.
+#   open-pr (write token, fresh runner): scripts/gardening-guard.mjs from a
+#           clean checkout validates the patch (paths, modes, secrets) and the
+#           plan moves before anything is applied, committed or pushed. The
+#           agent's runner, working tree, .git and env files never reach it.
+#
+# Execution trail: the garden job uploads the agent's execution log (tool calls
+# and choices) as the gardener-execution-log artifact, and pins the model, so
+# the pinned --model is the model version of record. Raise retention-days where
+# regulation needs more. The log is the agent's transcript and is not
+# secret-scanned: on a public repository, artifacts are downloadable by anyone
+# logged in, so keep the retention short and the job read-only.
+name: doc-gardening
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  garden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      enabled: ${{ steps.key.outputs.present }}
+    steps:
+      - name: Check for API key
+        id: key
+        run: |
+          if [ -n "${{ secrets.ANTHROPIC_API_KEY }}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "ANTHROPIC_API_KEY secret not set — skipping gardening run."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version: "22"
+      # Adjust for your stack, as in docs-check.yml.
+      - name: Install dependencies
+        if: steps.key.outputs.present == 'true'
+        run: |
+          if [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && yarn install --immutable
+          elif [ -f package-lock.json ]; then npm ci
+          fi
+      - name: Run verification for the agent
+        if: steps.key.outputs.present == 'true'
+        run: node scripts/verify.mjs > .harness-verify-report.md 2>&1 || true
+      - name: Run doc gardener
+        id: gardener
+        if: steps.key.outputs.present == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow the instructions in docs/prompts/doc-gardening.md exactly.
+            Edit files only; do not commit, push or open a pull request.
+          claude_args: >-
+            --model claude-sonnet-5-5
+            --max-turns 30
+            --allowedTools
+            "Read,Glob,Grep,Edit(docs/**),Write(docs/**),Edit(AGENTS.md),Edit(ARCHITECTURE.md),Edit(arch.config.json),Write(.harness-pr-body.md),Write(.harness-moves.txt),Bash(node scripts/check-docs.mjs),Bash(node scripts/check-arch.mjs)"
+            --disallowedTools
+            "Edit(scripts/**),Write(scripts/**),Edit(.git/**),Write(.git/**),Edit(.github/**),Write(.github/**),Edit(.claude/**),Write(.claude/**),WebFetch,WebSearch"
+      - name: Keep the execution log
+        if: always() && steps.key.outputs.present == 'true' && steps.gardener.outputs.execution_file != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: gardener-execution-log
+          path: ${{ steps.gardener.outputs.execution_file }}
+          retention-days: 30
+          if-no-files-found: ignore
+      # Only docs-map paths are staged; the guard in open-pr re-checks all of it.
+      - name: Export changes
+        if: steps.key.outputs.present == 'true'
+        env:
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/gardening"
+          paths=""
+          for p in docs AGENTS.md ARCHITECTURE.md arch.config.json; do [ -e "$p" ] && paths="$paths $p"; done
+          # shellcheck disable=SC2086 # word splitting intended; the fixed names contain no spaces
+          [ -n "$paths" ] && git -c core.fsmonitor=false -c core.hooksPath=/dev/null add -A -- $paths
+          git -c core.fsmonitor=false diff --cached --binary --no-renames --no-ext-diff --no-textconv > "$RUNNER_TEMP/gardening/changes.patch"
+          cp .harness-pr-body.md "$RUNNER_TEMP/gardening/pr-body.md" 2>/dev/null || true
+          cp .harness-moves.txt "$RUNNER_TEMP/gardening/moves.txt" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          name: gardening
+          path: ${{ runner.temp }}/gardening/
+          retention-days: 7
+
+  open-pr:
+    needs: garden
+    if: needs.garden.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: gardening
+          path: ${{ runner.temp }}/gardening
+      - name: Validate agent output
+        env:
+          HARNESS_SECRET_VALUES: |
+            ${{ secrets.ANTHROPIC_API_KEY }}
+            ${{ github.token }}
+        run: node scripts/gardening-guard.mjs "$RUNNER_TEMP/gardening"
+      - name: Apply, commit and open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ runner.temp }}/gardening
+        run: |
+          if [ -s "$ARTIFACT/changes.patch" ]; then git apply --index "$ARTIFACT/changes.patch"; fi
+          while IFS="$(printf '\t')" read -r from to; do
+            [ -n "$from" ] || continue
+            mkdir -p "$(dirname "$to")"
+            git mv -- "$from" "$to"
+          done < "$ARTIFACT/moves.tsv"
+          if git diff --cached --quiet; then echo "No changes — nothing to open."; exit 0; fi
+          branch="docs/gardening-${{ github.run_id }}"
+          [ -s "$ARTIFACT/pr-body.md" ] || echo "Automated doc-gardening pass." > "$ARTIFACT/pr-body.md"
+          git -c core.hooksPath=/dev/null -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --no-verify -m "docs: gardening pass"
+          git -c core.hooksPath=/dev/null push --no-verify \
+            "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/$branch"
+          gh pr create --repo "${{ github.repository }}" --head "$branch" \
+            --base "${{ github.event.repository.default_branch }}" \
+            --title "docs: gardening pass" --body-file "$ARTIFACT/pr-body.md"

@@ -1,0 +1,23 @@
+{
+  "$comment": "The model each agent role runs on. Read by `{{RUN}} sf hook pretool` on every Agent call, by `{{RUN}} sf hook session` and by `{{RUN}} sf models`. roles: lead (the main session; warned, not enforced), builder, fixer, e2e, reviewer, advisor, spec-review, spec-review-cross, search, digest, mechanical-edit, each haiku, sonnet, opus, fable or inherit (the parent's model; the spawn passes no model). A spawn's role is agents[subagent_type], else a [role: <role>] marker in its description. Every Agent call must pass a model; a spawn with a role must pass that role's model, a teammate's prompt must also have a line model: <alias>, and a spawn without a role names haiku, sonnet, opus or fable. agents maps more subagent types to roles, for example \"Explore\": \"search\". budgets caps spawns of a model per branch, for example \"opus\": { \"perBranch\": 4 }. teammates says what happens to a spawn that starts an agent team (an Agent call with name and no isolation): allow, ask (the description carries [team: <reason>] and the human decides) or deny (spawn a background subagent instead). Agent teams themselves are on only when .claude/settings.json sets CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS (`{{RUN}} sf init --teams on` or `--teams ask`). Unknown roles, models and keys are errors in `{{RUN}} sf models check` and `{{RUN}} sf check docs`. Decision: ADR 0005 in software-factory.",
+  "version": 1,
+  "roles": {
+    "lead": "inherit",
+    "builder": "sonnet",
+    "fixer": "sonnet",
+    "e2e": "sonnet",
+    "reviewer": "sonnet",
+    "advisor": "opus",
+    "spec-review": "sonnet",
+    "spec-review-cross": "opus",
+    "search": "sonnet",
+    "digest": "sonnet",
+    "mechanical-edit": "sonnet"
+  },
+  "agents": {
+    "sf:reviewer": "reviewer",
+    "sf:advisor": "advisor"
+  },
+  "budgets": {},
+  "teammates": "allow"
+}

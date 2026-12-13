@@ -1,0 +1,17 @@
+{
+  "$comment": "Guardrail policy for agents working in this repo. Read by `sf hook pretool`, which runs from this repo's own source (packages/cli/bin/sf.mjs), so the hook code, the policy engine and this file are selfProtected: editing them could disable the guard. Version 1: the entries here extend the built-in defaults. Syntax: the header comment of packages/cli/lib/policy.mjs.",
+  "version": 1,
+  "selfProtected": [
+    ".npmrc",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/cli/bin/",
+    "packages/cli/command-table.mjs",
+    "packages/cli/commands/claude-pretool-hook.mjs",
+    "packages/cli/commands/claude-stop-hook.mjs",
+    "packages/cli/commands/git-hooks.mjs",
+    "packages/cli/lib/policy.mjs",
+    "packages/cli/lib/shell.mjs",
+    "packages/cli/lib/secrets.mjs"
+  ]
+}

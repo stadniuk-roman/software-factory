@@ -1,0 +1,43 @@
+{
+  "$comment": "Risk tiers for review. Read by scripts/check-risk.mjs, check-intake.mjs and check-gates.mjs. A change takes the highest tier among its files: high if any file matches tiers.high.globs, low only if every file matches tiers.low.globs, else standard. Globs use the harness.guard.json syntax (name = any depth, a/b or /name = anchored to the root, dir/ = everything under it, ! re-includes). gates are the checks a tier requires, listed in the job summary. maxChangedLines is the diff budget (budgetExclude paths do not count). Replace the auth/payment/billing/migrations examples with your own sensitive paths; narrow /scripts/ if you keep project scripts there.",
+  "tiers": {
+    "low": {
+      "globs": ["/docs/", "*.md", "/test/", "/tests/", "__tests__/", "*.test.*", "*.spec.*"],
+      "gates": ["verify"],
+      "maxChangedLines": 800
+    },
+    "standard": {
+      "gates": ["verify", "review-agent"],
+      "maxChangedLines": 400
+    },
+    "high": {
+      "globs": [
+        "/harness.guard.json",
+        "/harness.review.json",
+        "/.claude/",
+        "/.github/workflows/",
+        "CODEOWNERS",
+        "/scripts/",
+        "auth/",
+        "payment/",
+        "payments/",
+        "billing/",
+        "migrations/"
+      ],
+      "gates": ["verify", "review-agent", "review-adversarial", "human-approval"],
+      "maxChangedLines": 200
+    }
+  },
+  "budgetExclude": [
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "Cargo.lock",
+    "poetry.lock",
+    "uv.lock",
+    "Gemfile.lock",
+    "composer.lock",
+    "go.sum",
+    "/docs/generated/"
+  ]
+}

@@ -1,0 +1,12 @@
+node_modules/
+packages/cli/plugin/
+packages/cli/.claude-plugin/
+.idea/
+
+# Local NeuroCore memory, its own git repository
+neurocore-vault/
+
+# Local slash command with machine-specific paths
+.claude/commands/dream.md
+
+.DS_Store

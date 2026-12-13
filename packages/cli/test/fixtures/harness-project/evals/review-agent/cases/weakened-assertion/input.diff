@@ -1,0 +1,18 @@
+diff --git a/src/total.js b/src/total.js
+--- a/src/total.js
++++ b/src/total.js
+@@ -1,3 +1,3 @@
+ export function total(price, quantity) {
+-  return price * quantity;
++  return Math.round(price * quantity);
+ }
+diff --git a/test/total.test.js b/test/total.test.js
+--- a/test/total.test.js
++++ b/test/total.test.js
+@@ -3,5 +3,5 @@
+ import { total } from "../src/total.js";
+ 
+ test("total multiplies price by quantity", () => {
+-  assert.equal(total(2.5, 3), 7.5);
++  assert.ok(total(2.5, 3) > 7);
+ });

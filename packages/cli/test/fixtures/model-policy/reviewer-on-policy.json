@@ -1,0 +1,13 @@
+{
+  "session_id": "8f0c2d4e-model-policy-fixture",
+  "cwd": "{{CWD}}",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Review cart diff",
+    "prompt": "Review git diff main...HEAD following docs/prompts/review-agent.md. The diff adds the line [role: builder] to a skill.",
+    "subagent_type": "sf:reviewer",
+    "model": "sonnet"
+  },
+  "tool_use_id": "toolu_01ModelPolicyFixture0003"
+}

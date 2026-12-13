@@ -1,0 +1,32 @@
+{
+  "$comment": "Guardrail policy for agents and git hooks. Read by `{{RUN}} sf hook pretool`, `{{RUN}} sf git-hooks` and `{{RUN}} sf check docs`. Each list adds to the built-in defaults, and \"!entry\" removes a default. deniedCommands and selfProtected repeat the defaults so that a reader that ignores \"version\" still applies them all. The guard code is the pinned sf-harness package, so the pin and what installs it are selfProtected. Syntax, defaults, rule ids and examples: docs/SECURITY.md, section Guardrail policy.",
+  "version": 1,
+  "deniedCommands": ["force-push", "push-protected-branch", "no-verify", "pipe-to-shell", "rm-rf-root", "approval-labels", "ci-rerun", "guard-package"],
+  "selfProtected": [
+    ".claude/",
+    "!.claude/worktrees/**",
+    "!.claude/plans/**",
+    ".claude/worktrees/**/.claude/",
+    ".claude/worktrees/**/.github/workflows/",
+    "harness.guard.json",
+    "harness.review.json",
+    "harness.models.json",
+    ".sf-harness.json",
+    ".cursorignore",
+    ".git/hooks/",
+    ".git/config",
+    ".git/sf/",
+    ".github/workflows/",
+    "node_modules/sf-harness/",
+    "node_modules/sf-harness-core/",
+    "**/node_modules/sf-harness/",
+    "**/node_modules/sf-harness-core/",
+    "node_modules/.pnpm/sf-harness*/",
+    "package.json",
+    "{{LOCKFILE}}",
+    ".npmrc",
+    ".yarnrc.yml",
+    ".pnpmfile.cjs",
+    "pnpm-workspace.yaml"
+  ]
+}

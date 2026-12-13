@@ -1,0 +1,35 @@
+{
+  "$comment": "Human messages as sent after a task ended (issue 97). status: the hook adds the reminder; request: it stays silent.",
+  "status": [
+    "merged",
+    "Merged.",
+    "done",
+    "ok",
+    "nice",
+    "thanks",
+    "Thank you!",
+    "completed?",
+    "plan completed?",
+    "step 20 completed?",
+    "The PR is merged",
+    "PR #97 merged",
+    "the PR was merged",
+    "merged, thanks",
+    "ok done",
+    "LGTM 👍",
+    "  shipped  "
+  ],
+  "request": [
+    "",
+    "fix https://github.com/stadniuk-roman/software-factory/issues/97",
+    "merged, now start step 21",
+    "done? then open the PR",
+    "ok, push it",
+    "yes",
+    "what is left to do?",
+    "is the tech debt item TD-221 done",
+    "thanks, also add a test for the stop hook",
+    "not done",
+    "step completed but tests fail"
+  ]
+}

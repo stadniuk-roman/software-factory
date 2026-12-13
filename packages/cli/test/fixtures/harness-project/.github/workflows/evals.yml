@@ -1,0 +1,72 @@
+# Runs the eval cases when a pull request changes a prompt, a skill or the
+# evals themselves. Needs the ANTHROPIC_API_KEY secret; skips quietly without it.
+#
+# Threat model: the API key must never meet code from the pull request.
+#   - The trigger is pull_request_target, so this workflow definition is the
+#     one on the base branch; a pull request cannot edit it to run in its place.
+#   - The runner (scripts/run-evals.mjs) comes from a checkout of the base
+#     branch (trusted).
+#   - The pull request head is checked out separately (candidate), without
+#     credentials, and is only ever read as data: the runner refuses paths that
+#     leave the project and symlinks. No code from it is executed.
+#   - Only pull requests from this repository run; forks are skipped.
+#   - The bar (minPassRate, model, maxTokens, and the case count per target)
+#     comes from the base branch via --trusted, so a pull request cannot lower
+#     it. Lowering it is a change that lands on the base branch first.
+#   - The key is referenced only as a value under env: and only the run step has it.
+name: evals
+
+on:
+  pull_request_target:
+    paths:
+      - "docs/prompts/**"
+      - ".claude/skills/**"
+      - "evals/**"
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check for API key
+        id: key
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" = "true" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "ANTHROPIC_API_KEY secret not set: skipping evals."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version: "22"
+      # The pull request that first adds this workflow has no runner on its base branch yet.
+      - name: Run evals
+        if: steps.key.outputs.present == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -f trusted/scripts/run-evals.mjs ]; then
+            node trusted/scripts/run-evals.mjs --root candidate --trusted trusted
+          else
+            echo "run-evals.mjs is not on the base branch yet: skipping."
+          fi

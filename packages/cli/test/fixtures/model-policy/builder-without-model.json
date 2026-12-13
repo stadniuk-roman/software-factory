@@ -1,0 +1,14 @@
+{
+  "session_id": "8f0c2d4e-model-policy-fixture",
+  "transcript_path": "/home/dev/.claude/projects/demo/8f0c2d4e.jsonl",
+  "cwd": "{{CWD}}",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "[role: builder] cart totals",
+    "prompt": "Implement AC-1 and AC-2 of docs/product-specs/cart.md. Own src/cart/ only. Do not commit.",
+    "subagent_type": "general-purpose"
+  },
+  "tool_use_id": "toolu_01ModelPolicyFixture0001"
+}

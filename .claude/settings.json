@@ -1,0 +1,49 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/secrets/**)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)"
+    ],
+    "allow": [ "Bash(pnpm test*)" ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Grep|Edit|MultiEdit|Write|NotebookEdit|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/packages/cli/bin/sf.mjs\" hook pretool",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/packages/cli/bin/sf.mjs\" hook prompt"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/packages/cli/bin/sf.mjs\" hook session"
+          }
+        ]
+      }
+    ]
+  },
+  "extraKnownMarketplaces": {
+    "software-factory": { "source": { "source": "github", "repo": "stadniuk-roman/software-factory" } }
+  },
+  "enabledPlugins": { "sf@software-factory": true }
+}

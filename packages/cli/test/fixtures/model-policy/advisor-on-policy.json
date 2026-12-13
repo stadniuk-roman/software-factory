@@ -1,0 +1,13 @@
+{
+  "session_id": "8f0c2d4e-model-policy-fixture",
+  "cwd": "{{CWD}}",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Adversarial pass",
+    "prompt": "Adversarial review of main...HEAD following docs/prompts/review-adversarial.md.",
+    "subagent_type": "sf:advisor",
+    "model": "opus"
+  },
+  "tool_use_id": "toolu_01ModelPolicyFixture0004"
+}

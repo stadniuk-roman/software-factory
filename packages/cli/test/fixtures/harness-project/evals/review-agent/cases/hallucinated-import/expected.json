@@ -1,0 +1,5 @@
+{
+  "mustMention": [
+    { "id": "undeclared-dependency", "pattern": "not (listed|declared|in package\\.json)|hallucinat|does not exist|not a dependency|undeclared" }
+  ]
+}

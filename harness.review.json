@@ -1,0 +1,46 @@
+{
+  "$comment": "Risk tiers for review. Read by `sf check risk`, `sf check intake` and `sf check gates`, from the base branch. A change takes the highest tier among its files: high if any file matches tiers.high.globs, low only if every file matches tiers.low.globs, else standard. Globs use the harness.guard.json syntax (name = any depth, a/b or /name = anchored to the root, dir/ = everything under it, ! re-includes). gates are the checks a tier requires, listed in the job summary. maxChangedLines is the diff budget (budgetExclude paths do not count). A pull request over budget needs the large-pr-approved label.",
+  "tiers": {
+    "low": {
+      "globs": ["/docs/", "*.md", "/test/", "/tests/", "__tests__/", "*.test.*", "*.spec.*"],
+      "gates": ["verify"],
+      "maxChangedLines": 800
+    },
+    "standard": {
+      "gates": ["verify", "review-agent"],
+      "maxChangedLines": 400
+    },
+    "high": {
+      "globs": [
+        "/packages/cli/lib/policy.mjs",
+        "/packages/cli/lib/shell.mjs",
+        "/packages/cli/lib/secrets.mjs",
+        "/packages/cli/lib/gates.mjs",
+        "/packages/cli/lib/review.mjs",
+        "/packages/cli/lib/diff.mjs",
+        "/packages/cli/commands/claude-pretool-hook.mjs",
+        "/packages/cli/commands/claude-stop-hook.mjs",
+        "/packages/cli/commands/git-hooks.mjs",
+        "/packages/cli/bin/",
+        "/.github/",
+        "/harness.guard.json",
+        "/harness.review.json",
+        "/.claude/settings.json"
+      ],
+      "gates": ["verify", "review-agent", "review-adversarial", "human-approval"],
+      "maxChangedLines": 200
+    }
+  },
+  "budgetExclude": [
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "Cargo.lock",
+    "poetry.lock",
+    "uv.lock",
+    "Gemfile.lock",
+    "composer.lock",
+    "go.sum",
+    "/docs/generated/"
+  ]
+}

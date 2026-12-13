@@ -1,0 +1,62 @@
+# Harness gate: runs docs, architecture and the docs/TESTING.md commands on
+# every PR. No path filter on purpose: code-only changes can break
+# architecture rules or the commands the docs promise.
+# edited/labeled/unlabeled re-run the checks when the PR body or labels change (intake and gate overrides).
+name: harness-check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  push:
+    branches: [main]
+
+# PRs can edit docs/TESTING.md, whose commands run below: keep the token read-only.
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # Blocks added lines that look like credentials (patterns in
+      # scripts/lib/secrets.mjs). Runs before dependencies install, but the
+      # scanner itself comes from the PR checkout, so require
+      # CODEOWNERS review on scripts/ (docs/SECURITY.md, Agent boundaries).
+      - name: Secret scan
+        if: github.event_name == 'pull_request'
+        run: node scripts/scan-secrets.mjs --diff "origin/${{ github.base_ref }}"
+      # Adjust for your stack: docs/TESTING.md commands run after this step.
+      - name: Install dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && yarn install --immutable
+          elif [ -f package-lock.json ]; then npm ci
+          else echo "No Node lockfile — skipping install."
+          fi
+      # The summary table lands in the job summary: the PR's verification record.
+      - name: Verify (strict)
+        run: node scripts/verify.mjs --strict --summary-file "$GITHUB_STEP_SUMMARY"
+      # These run from the PR's own checkout: make harness-check a required status check and require CODEOWNERS review on scripts/ and .github/workflows/ (docs/SECURITY.md).
+      # Risk tier from harness.review.json, listed in the job summary.
+      - name: Risk tier
+        if: always() && github.event_name == 'pull_request'
+        run: node scripts/check-risk.mjs --base "origin/${{ github.base_ref }}" --summary-file "$GITHUB_STEP_SUMMARY"
+      # PR description sections and the tier's diff budget. Reads the PR from the event payload.
+      - name: Intake bar
+        if: always() && github.event_name == 'pull_request'
+        run: node scripts/check-intake.mjs --base "origin/${{ github.base_ref }}"
+      # Fails changes that skip or delete tests, lower coverage thresholds or weaken workflows (any risk tier); removed assertions and disabled lint rules fail high-risk changes only.
+      - name: Gate changes
+        if: always() && github.event_name == 'pull_request'
+        run: node scripts/check-gates.mjs --base "origin/${{ github.base_ref }}"
+      # Warn-only: annotates the PR when a domain's structure changed without its docs.
+      - name: Docs drift
+        if: always() && github.event_name == 'pull_request'
+        run: node scripts/check-drift.mjs --base "origin/${{ github.base_ref }}"

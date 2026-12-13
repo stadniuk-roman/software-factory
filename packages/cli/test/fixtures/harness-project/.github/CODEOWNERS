@@ -1,0 +1,15 @@
+# Review ownership for high-risk paths (tier "high" in harness.review.json).
+# Replace @OWNER with a GitHub user or team and remove the leading "# " of each line,
+# then turn on "Require review from Code Owners" in the branch protection rule.
+
+# /harness.guard.json @OWNER
+# /harness.review.json @OWNER
+# /.claude/ @OWNER
+# /.github/workflows/ @OWNER
+# CODEOWNERS @OWNER
+# /scripts/ @OWNER
+# auth/ @OWNER
+# payment/ @OWNER
+# payments/ @OWNER
+# billing/ @OWNER
+# migrations/ @OWNER

@@ -1,0 +1,26 @@
+{
+  "$comment": "Guardrail policy of a sample product repo, used to test the guard against a real policy rather than the defaults.",
+  "sensitivePaths": [".env", ".env.*", "!.env.example", "secrets/", "*.pem", "*.key", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"],
+  "protectedBranches": ["main", "master"],
+  "deniedCommands": ["force-push", "push-protected-branch", "no-verify", "pipe-to-shell", "rm-rf-root", "approval-labels", "ci-rerun"],
+  "selfProtected": [
+    "harness.guard.json",
+    "harness.review.json",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".cursorignore",
+    ".git/hooks/",
+    ".git/config",
+    ".github/actions/",
+    ".github/workflows/",
+    "docs/MATURITY.md",
+    "arch.config.json",
+    "scripts/check-docs.mjs",
+    "scripts/claude-pretool-hook.mjs",
+    "scripts/git-hooks.mjs",
+    "scripts/verify.mjs",
+    "scripts/lib/policy.mjs",
+    "scripts/lib/secrets.mjs",
+    "scripts/lib/shell.mjs"
+  ]
+}

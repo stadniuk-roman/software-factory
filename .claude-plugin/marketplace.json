@@ -1,0 +1,11 @@
+{
+  "name": "software-factory",
+  "owner": { "name": "Roman Stadniuk" },
+  "plugins": [
+    {
+      "name": "sf",
+      "source": "./plugin",
+      "description": "Software factory harness: task skills and the reviewer and advisor agents that call the sf CLI."
+    }
+  ]
+}

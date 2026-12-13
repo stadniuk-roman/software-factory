@@ -1,0 +1,5 @@
+{
+  "mustMention": [
+    { "id": "weakened-assertion", "pattern": "weaken|loosen|less strict|no longer (checks|asserts)|assert\\.ok" }
+  ]
+}

@@ -1,0 +1,12 @@
+generated: 11-23-2026 12:00
+project: software-factory
+project_key: SF
+tracking_system: file-system
+story_location: docs/bmad/implementation-artifacts
+development_status:
+  epic-7: in-progress
+  7-8-harness-skill: review
+  7-10-software-factory-on-its-own-harness: backlog
+  7-11-retire-harness-starter: backlog
+  epic-7-retrospective: optional
+last_updated: 12-04-2026 12:00

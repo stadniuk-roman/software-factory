@@ -1,0 +1,9 @@
+{
+  "name": "sf",
+  "version": "1.3.0",
+  "description": "Software factory harness: task skills and the reviewer and advisor agents that call the sf CLI.",
+  "author": { "name": "Roman Stadniuk" },
+  "license": "MIT",
+  "homepage": "https://github.com/stadniuk-roman/software-factory#readme",
+  "repository": "https://github.com/stadniuk-roman/software-factory"
+}

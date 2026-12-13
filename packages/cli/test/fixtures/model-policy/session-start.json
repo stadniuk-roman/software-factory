@@ -1,0 +1,8 @@
+{
+  "session_id": "8f0c2d4e-model-policy-fixture",
+  "transcript_path": "/home/dev/.claude/projects/demo/8f0c2d4e.jsonl",
+  "cwd": "{{CWD}}",
+  "hook_event_name": "SessionStart",
+  "source": "startup",
+  "model": "claude-sonnet-5-5"
+}

@@ -1,0 +1,43 @@
+# Harness gate: every check runs from this repo's own source. No path filter on purpose.
+# edited/labeled/unlabeled re-run the checks when the PR body or labels change (intake and gate overrides).
+name: harness-check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  push:
+    branches: [main]
+
+# A pull request can edit docs/TESTING.md, whose commands run below: keep the token read-only.
+permissions:
+  contents: read
+
+jobs:
+  harness-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Secret scan
+        if: github.event_name == 'pull_request'
+        run: node packages/cli/bin/sf.mjs scan-secrets --diff "origin/$GITHUB_BASE_REF"
+      - name: Verify (strict)
+        if: always()
+        run: node packages/cli/bin/sf.mjs verify --strict --summary-file "$GITHUB_STEP_SUMMARY"
+      - name: Gate changes
+        if: always() && github.event_name == 'pull_request'
+        run: node packages/cli/bin/sf.mjs check gates --base "origin/$GITHUB_BASE_REF"
+      - name: Risk tier
+        if: always() && github.event_name == 'pull_request'
+        run: node packages/cli/bin/sf.mjs check risk --base "origin/$GITHUB_BASE_REF" --summary-file "$GITHUB_STEP_SUMMARY"
+      - name: Intake bar
+        if: always() && github.event_name == 'pull_request'
+        run: node packages/cli/bin/sf.mjs check intake --base "origin/$GITHUB_BASE_REF"

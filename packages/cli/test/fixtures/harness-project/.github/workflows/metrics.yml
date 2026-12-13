@@ -1,0 +1,29 @@
+# Monthly readout of docs/METRICS.md to the job summary. Read-only token:
+# the script only reads git history and merged pull requests.
+name: metrics
+
+on:
+  schedule:
+    - cron: "0 7 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  readout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Metrics readout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/agent-metrics.mjs --days 30 --by-domain >> "$GITHUB_STEP_SUMMARY"

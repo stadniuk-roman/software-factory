@@ -1,0 +1,24 @@
+{
+  "$comment": "The model each agent role runs on. Read by `sf hook pretool` on every Agent call, by `sf hook session` and by `sf models`. roles: lead (the main session; warned, not enforced), builder, fixer, e2e, reviewer, advisor, spec-review, spec-review-cross, search, digest, mechanical-edit, each haiku, sonnet, opus, fable or inherit (the parent's model; the spawn passes no model). A spawn's role is agents[subagent_type], else a [role: <role>] marker in its description. Every Agent call must pass a model; a spawn with a role must pass that role's model, a teammate's prompt must also have a line model: <alias>, and a spawn without a role names haiku, sonnet, opus or fable. agents maps more subagent types to roles, for example \"Explore\": \"search\". budgets caps spawns of a model per branch, for example \"opus\": { \"perBranch\": 4 }. Unknown roles, models and keys are errors in `sf models check` and `sf check docs`. Decision: docs/decisions/0005-agent-model-policy.md.",
+  "version": 1,
+  "roles": {
+    "lead": "inherit",
+    "builder": "sonnet",
+    "fixer": "sonnet",
+    "e2e": "sonnet",
+    "reviewer": "sonnet",
+    "advisor": "opus",
+    "spec-review": "sonnet",
+    "spec-review-cross": "opus",
+    "search": "haiku",
+    "digest": "haiku",
+    "mechanical-edit": "sonnet"
+  },
+  "agents": {
+    "sf:reviewer": "reviewer",
+    "sf:advisor": "advisor",
+    "Explore": "search"
+  },
+  "budgets": {},
+  "teammates": "allow"
+}

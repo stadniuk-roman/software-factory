@@ -1,0 +1,64 @@
+{
+  "name": "sf-harness",
+  "version": "1.3.0",
+  "description": "Software factory: an agent-automated SDLC for Claude Code. Test-first task skills, a reviewer agent, a guard that blocks risky commands and CI checks for agent-written pull requests.",
+  "keywords": [
+    "software-factory",
+    "sdlc",
+    "agentic-sdlc",
+    "autonomous-coding",
+    "ai-agents",
+    "coding-agent",
+    "claude-code",
+    "claude-code-plugin",
+    "claude-code-hooks",
+    "guardrails",
+    "agents-md",
+    "policy-as-code",
+    "code-review",
+    "quality-gates",
+    "github-actions",
+    "secret-scanning",
+    "git-hooks",
+    "scaffold",
+    "devtools",
+    "cli"
+  ],
+  "type": "module",
+  "bin": {
+    "sf": "./bin/sf.mjs"
+  },
+  "files": [
+    ".claude-plugin",
+    "bin",
+    "commands",
+    "lib",
+    "plugin",
+    "templates",
+    "command-table.mjs"
+  ],
+  "devDependencies": {
+    "yaml": "2.9.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stadniuk-roman/software-factory.git",
+    "directory": "packages/cli"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "scripts": {
+    "prepack": "node scripts/prepack.mjs"
+  },
+  "homepage": "https://github.com/stadniuk-roman/software-factory#readme",
+  "bugs": {
+    "url": "https://github.com/stadniuk-roman/software-factory/issues"
+  },
+  "author": "Roman Stadniuk",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}

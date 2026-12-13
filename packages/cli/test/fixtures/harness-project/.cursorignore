@@ -1,0 +1,12 @@
+# Copy of sensitivePaths in harness.guard.json: Cursor never indexes or reads
+# these. Keep the two in sync (docs/SECURITY.md, "Guardrail policy").
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
