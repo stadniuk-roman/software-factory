@@ -1,6 +1,6 @@
 {
   "name": "sf-harness",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Software factory: an agent-automated SDLC for Claude Code. Test-first task skills, a reviewer agent, a guard that blocks risky commands and CI checks for agent-written pull requests.",
   "keywords": [
     "software-factory",
