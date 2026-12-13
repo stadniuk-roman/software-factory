@@ -94,7 +94,7 @@ test("a branch switch earlier in the command decides what a bare git push sends"
   spawnSync("git", ["init", "-q", "-b", "feature"], { cwd: dir });
   assert.equal(runHook(dir, "Bash", { command: "git checkout main && git pull && git push" }).status, 2);
   assert.equal(runHook(dir, "Bash", { command: "git checkout -b fix && git push -u origin fix" }).status, 0);
-  assert.match(askOutput(runHook(dir, "Bash", { command: "git switch - && git push" })).permissionDecisionReason, /branch changed/);
+  assert.match(askOutput(runHook(dir, "Bash", { command: "git switch - && git push" })).permissionDecisionReason, /changed earlier in this command/);
 });
 
 test("deleting a directory of guardrail files and changing core.hooksPath are guarded", () => {
@@ -292,7 +292,7 @@ const sessionOnlyDecision = (dir, command, sessionBranch) =>
   evaluate(loadPolicy(dir).policy, { kind: "command", value: command }, {
     root: dir,
     cwd: dir,
-    currentBranch: /\bgit\b/.test(command) ? sessionBranch : null,
+    currentBranch: sessionBranch,
     pathExists: (p) => existsSync(path.resolve(dir, p)),
   }).decision;
 
@@ -395,8 +395,8 @@ const TARGETS = {
     git(target, "checkout", "-q", "--detach");
     return { target, expected: () => "ask" };
   },
-  "not a repository": () => ({ target: makeTempDir(), expected: (session) => (session === "main" ? "deny" : "allow") }),
-  missing: () => ({ target: path.join(makeTempDir(), "missing"), expected: (session) => (session === "main" ? "deny" : "allow") }),
+  "not a repository": () => ({ target: makeTempDir(), expected: () => "ask" }),
+  missing: () => ({ target: path.join(makeTempDir(), "missing"), expected: () => "ask" }),
   "symlink to main": () => ({ target: linkTo(repositoryOn("main")), expected: () => "deny" }),
   "symlink to feature": () => ({ target: linkTo(repositoryOn("feature")), expected: () => "allow" }),
   "linked worktree": () => {
@@ -415,7 +415,7 @@ function linkTo(directory) {
 }
 
 for (const [name, makeTarget] of Object.entries(TARGETS)) {
-  test(`a push shape aimed at another directory (${name}) is judged by where it runs`, () => {
+  test(`a push shape aimed at another directory (${name}) is judged by that directory, or asks`, () => {
     const { target, expected } = makeTarget();
     for (const sessionBranch of ["main", "feature"]) {
       const dir = repositoryOn(sessionBranch, installedProject());
@@ -497,8 +497,8 @@ test("the session's other rules still apply to a matching shape", () => {
   assert.match(assertDecision(dir, SHAPES[1](other), "deny").stderr, /no -C here/);
 });
 
-test("git location variables in the hook environment keep the session's judgement", () => {
-  for (const [sessionBranch, otherBranch, expected] of [["main", "feature", "deny"], ["feature", "main", "allow"]]) {
+test("git location variables in the hook environment make a push into another directory ask", () => {
+  for (const [sessionBranch, otherBranch, expected] of [["main", "feature", "ask"], ["feature", "main", "ask"]]) {
     const { dir, other } = sessionWithOtherRepository(sessionBranch, otherBranch);
     for (const env of [{ GIT_DIR: path.join(dir, ".git") }, { GIT_WORK_TREE: dir }, { GIT_COMMON_DIR: path.join(dir, ".git") }]) {
       for (const shape of SHAPES) assertDecision(dir, shape(other), expected, env);
@@ -506,8 +506,8 @@ test("git location variables in the hook environment keep the session's judgemen
   }
 });
 
-test("a target that cannot be looked up keeps the session's judgement", () => {
-  for (const [sessionBranch, expected] of [["main", "deny"], ["feature", "allow"]]) {
+test("a push into a directory that cannot be looked up asks", () => {
+  for (const [sessionBranch, expected] of [["main", "ask"], ["feature", "ask"]]) {
     const { dir, other } = sessionWithOtherRepository(sessionBranch, sessionBranch === "main" ? "feature" : "main");
     writeFile(other, ".git/config", "[broken\n");
     const unreadable = path.join(makeTempDir(), "locked");
@@ -598,4 +598,9 @@ test("changing the sf package through a package manager asks", () => {
   assert.match(askOutput(runHook(dir, "Bash", { command: "pnpm add sf-harness@0.0.1" })).permissionDecisionReason, /guard code/);
   assert.match(askOutput(runHook(dir, "Bash", { command: "pnpm add @stadniuk-roman/sf@0.0.1" })).permissionDecisionReason, /guard code/);
   assert.equal(runHook(dir, "Bash", { command: "pnpm install" }).status, 0);
+});
+
+test("the session branch is read for every command, so a quoted or escaped git is still judged by it", () => {
+  const dir = repositoryOn("main", installedProject());
+  for (const command of ["g''it push", 'g""it push', "gi\\t push", "'git' push", "\\git push"]) assertDecision(dir, command, "deny");
 });

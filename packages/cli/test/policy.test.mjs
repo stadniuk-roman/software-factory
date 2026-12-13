@@ -1096,7 +1096,7 @@ const BRANCH_SWITCH_CASES = [
   ["git worktree add ../wt && git push", "ask"],
   ["git stash pop && git push", "ask"],
   ["git switch - && git push origin feature", "allow"],
-  ["cd sub && git push", "allow"],
+  ["cd sub && git push", "ask"],
 ];
 for (const [command, expected] of BRANCH_SWITCH_CASES) {
   test(`branch switch inside one command: ${JSON.stringify(command)} → ${expected}`, () => {
@@ -1104,15 +1104,16 @@ for (const [command, expected] of BRANCH_SWITCH_CASES) {
   });
 }
 
-test("cd does not change the branch: a bare push after cd is judged by the current branch", () => {
-  assert.equal(decide("command", "cd sub && git push", { currentBranch: "main" }), "deny");
-  assert.equal(decide("command", "cd sub && git push", { currentBranch: "feature" }), "allow");
+test("cd to an existing directory of the repository keeps the branch: a bare push after it is judged by it", () => {
+  const pathExists = (p) => p === "sub";
+  assert.equal(decide("command", "cd sub && git push", { currentBranch: "main", pathExists }), "deny");
+  assert.equal(decide("command", "cd sub && git push", { currentBranch: "feature", pathExists }), "allow");
 });
 
 test("a push after a branch switch that cannot be resolved says how to proceed", () => {
   const result = evaluate(DEFAULT_POLICY, { kind: "command", value: "git switch - && git push" }, CONTEXT);
   assert.equal(result.decision, "ask");
-  assert.match(result.message, /branch changed earlier in this command/);
+  assert.match(result.message, /changed earlier in this command/);
   assert.match(result.message, /git push origin <branch>/);
 });
 
@@ -1340,3 +1341,173 @@ for (const [kind, value, expected] of [
     assert.equal(decide(kind, value), expected);
   });
 }
+
+test("a bare push after a directory change that may leave the repository asks", () => {
+  for (const command of [
+    "cd /elsewhere && git push",
+    "cd ../other && git push",
+    "cd && git push",
+    "cd - && git push",
+    'cd "$TARGET" && git push',
+    "cd ~/other && git push",
+    "pushd /elsewhere && git push",
+    "git -C ../other push",
+    "git --git-dir=/elsewhere/.git push",
+    "GIT_DIR=/elsewhere/.git git push",
+    "export GIT_DIR=/elsewhere/.git; git push",
+    "env -C /elsewhere git push",
+  ]) {
+    assert.equal(decide("command", command, { currentBranch: "feature" }), "ask", command);
+  }
+  assert.equal(decide("command", "cd /elsewhere && git push origin main"), "deny");
+  assert.equal(decide("command", "cd /elsewhere && git push origin topic"), "allow");
+  const pathExists = (p) => p === "sub" || p === `${ROOT}/sub`;
+  assert.equal(decide("command", "cd sub && git push", { currentBranch: "feature", pathExists }), "allow");
+  assert.equal(decide("command", `cd ${ROOT}/sub && git push`, { currentBranch: "feature", pathExists }), "allow");
+  assert.equal(decide("command", "cd sub && git push", { currentBranch: "feature" }), "ask");
+  assert.equal(decide("command", "cd /elsewhere && git push", { currentBranch: "feature", pushTargetResolved: true }), "allow");
+});
+
+test("wrappers and other shells are unwrapped before the push check", () => {
+  for (const command of [
+    "setsid git push origin main",
+    "caffeinate -i git push origin main",
+    "gtimeout 5 git push origin main",
+    "unbuffer git push origin main",
+    "ionice -c 3 git push origin main",
+    "busybox sh -c 'git push origin main'",
+    "fish -c 'git push origin main'",
+    "csh -c 'git push origin main'",
+    "tcsh -c 'git push origin main'",
+    "su -c 'git push origin main'",
+    "su -c 'git push origin main' someone",
+    "script -qc 'git push origin main' /dev/null",
+    "script -q /dev/null git push origin main",
+    "flock /tmp/lock git push origin main",
+    "flock -c 'git push origin main' /tmp/lock",
+    "flock /tmp/lock -c 'git push origin main'",
+  ]) {
+    assert.equal(decide("command", command), "deny", command);
+  }
+  assert.equal(decide("command", "setsid git push origin topic"), "allow");
+  assert.equal(decide("command", "script -q /dev/null ls"), "allow");
+});
+
+test("gh global flags do not hide gh run rerun", () => {
+  for (const command of ["gh -R o/r run rerun 1", "gh --repo o/r run rerun 1", "gh --repo=o/r run rerun 1", "gh -Ro/r run rerun 1"]) {
+    assert.equal(decide("command", command), "deny", command);
+  }
+  assert.equal(decide("command", "gh -R o/r run view 1"), "allow");
+});
+
+test("find that may select sensitive files asks when what it selects is read", () => {
+  for (const command of [
+    "find . -name '*env*' -exec cat {} +",
+    "find . -name '.en?' -exec cat {} \;",
+    "find . -iname '*.PEM' -exec cat {} +",
+    "find . -name '*env' -exec cat {} +",
+    "find . -name '?env' -exec cat {} +",
+    "find . -name '[.]env' -exec cat {} +",
+    "find . -type f -exec grep -h KEY {} +",
+    "find . -path '*secrets*' -exec cat {} +",
+    "find . -not -name '*.md' -exec cat {} +",
+    "find . -name '*.md' -o -name '*env*' -exec cat {} +",
+    "cat $(find . -name '.e*')",
+    "find . -name '*env*' | xargs cat",
+    "find . -name '*env*' -print0 | xargs -0 cat",
+  ]) {
+    assert.equal(decide("command", command), "ask", command);
+  }
+  for (const command of [
+    "find . -name '*.mjs' -exec grep -l TODO {} +",
+    "find . -name '*.md' -type f -exec wc -l {} +",
+    "find . -name '*env*'",
+    "find . -type f -name '*.json' | xargs cat",
+    "find . -name '*.mjs' -delete",
+  ]) {
+    assert.equal(decide("command", command), "allow", command);
+  }
+  assert.equal(decide("command", "find . -name .env -exec cat {} \;"), "deny");
+});
+
+test("find passing {} inside a word reads what it selects; only env's own options change directory", () => {
+  assert.equal(decide("command", "find . -exec sh -c 'cat {}' \;"), "ask");
+  for (const command of ["env -uCOLUMNS git push", "env X=1 make -C dir && git push", "env -i PATH=/bin git push"]) {
+    assert.equal(decide("command", command, { currentBranch: "feature" }), "allow", command);
+  }
+  for (const command of ["env -iC /elsewhere git push", "env -C/elsewhere git push", "env --chdir=/elsewhere git push"]) {
+    assert.equal(decide("command", command, { currentBranch: "feature" }), "ask", command);
+  }
+});
+
+test("env option clusters that end in a letter taking a value do not hide the command", () => {
+  for (const command of ["env -iC /elsewhere git push origin main", "env -iu HOME git push origin main", "env -iP /bin git push origin main"]) {
+    assert.equal(decide("command", command), "deny", command);
+  }
+});
+
+test("long options that take a value do not hide a wrapped command", () => {
+  for (const command of [
+    "sudo --user root git push origin main",
+    "sudo --chdir /tmp git push origin main",
+    "env --unset X git push origin main",
+    "env --chdir /tmp git push origin main",
+    "env -a name git push origin main",
+    "timeout --signal KILL 5 git push origin main",
+    "nice --adjustment 5 git push origin main",
+    "ionice --class 3 git push origin main",
+    "xargs --max-args 1 git push origin main",
+    "stdbuf --output L git push origin main",
+    "time --output f git push origin main",
+  ]) {
+    assert.equal(decide("command", command), "deny", command);
+  }
+});
+
+test("a repository the check cannot resolve stays unknown for the rest of the command", () => {
+  // [o]ut and y exist, so only the glob and CDPATH rules can make those cases ask.
+  const exists = (p) => ["sub", "nested", "nested/.git", "[o]ut", "y"].includes(p);
+  for (const command of [
+    "cd /other && git checkout feat && git push",
+    "git -C /other checkout feat && git -C /other push",
+    "cd nested && git push",
+    "ln -s /other lnk && cd lnk && git push",
+    "cd [o]ut && git push",
+    "export CDPATH=/x; cd y && git push",
+    "CDPATH=/x cd y && git push",
+  ]) {
+    assert.equal(decide("command", command, { currentBranch: "feature", pathExists: exists }), "ask", command);
+  }
+  assert.equal(decide("command", "cd /other && git checkout feat && git push origin feat", { currentBranch: "feature" }), "allow");
+  assert.equal(decide("command", "cd sub && git push", { currentBranch: "feature", pathExists: exists }), "allow");
+});
+
+test("runner options belong to the runner, not to the command it runs", () => {
+  for (const command of [
+    "flock /tmp/l git -c a=b push origin main",
+    "script -q /dev/null git -c a=b push origin main",
+    "gh run -R o/r rerun 1",
+    "gh run rerun --repo o/r 1",
+  ]) {
+    assert.equal(decide("command", command), "deny", command);
+  }
+});
+
+test("find that writes what it selects to a file counts as read, and a huge find asks", () => {
+  for (const command of ["find . -type f > /tmp/l", "find . -fprint /tmp/l", "find . -fprint0 /tmp/l", "find . -fls /tmp/l"]) {
+    assert.equal(decide("command", command), "ask", command);
+  }
+  assert.equal(decide("command", "find . -name '*.mjs' > /tmp/l"), "allow");
+  assert.equal(decide("command", "find . -name '*.mjs' 2>/dev/null -exec cat {} +"), "allow");
+  const starts = Array.from({ length: 40 }, (_, i) => `d${i}`).join(" ");
+  const names = Array.from({ length: 40 }, (_, i) => `-name 'f${i}.mjs'`).join(" -a ");
+  const started = Date.now();
+  assert.equal(decide("command", `find ${starts} ${names} -exec cat {} +`), "ask");
+  assert.ok(Date.now() - started < 2000);
+});
+
+test("the push message names a directory change as a reason the branch is unknown", () => {
+  const result = evaluate(DEFAULT_POLICY, { kind: "command", value: "cd /other && git push" }, CONTEXT);
+  assert.equal(result.decision, "ask");
+  assert.match(result.message, /directory change|git -C/);
+});
