@@ -32,7 +32,8 @@
 // shell (bash <<EOF, bash -s <<<"..."), find -exec/-execdir/-ok and, best
 // effort, watch and parallel, at most 3 levels deep; a deeper one asks the
 // human. Segments are checked in order and git checkout/switch moves the
-// branch a later bare git push sends (see UNKNOWN_BRANCH; cd keeps it).
+// branch a later bare git push sends (see UNKNOWN_BRANCH and
+// mayLeaveRepository).
 // git config that sets or unsets core.hooksPath is denied with the no-verify
 // rule. gh, hub, curl, wget, http, https and xh commands, and any command
 // naming api.github.com or a /labels path, that mention the override labels
@@ -779,24 +780,30 @@ function checkPath(policy, { kind, value, glob }, ctx) {
   return [];
 }
 
-const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "mksh", "ash", "yash", "posh"]);
 const SHELL_KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "{"]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 // Programs that run the rest of their words as a command, with the options
 // that take a separate value. timeout also takes a duration before the command.
 const COMMAND_WRAPPERS = new Map([
-  ["sudo", ["-u", "-g", "-p", "-C", "-D", "-r", "-t", "-U", "-T", "-R"]],
+  ["sudo", ["-u", "-g", "-p", "-C", "-D", "-r", "-t", "-U", "-T", "-R", "-h", "--user", "--group", "--prompt", "--close-from", "--chdir", "--role", "--type", "--other-user", "--command-timeout", "--host", "--chroot"]],
   ["doas", ["-u", "-C"]],
-  ["env", ["-u", "-C", "-S", "-P"]],
+  ["env", ["-u", "-C", "-S", "-P", "-a", "--unset", "--chdir", "--argv0"]],
   ["command", []],
   ["builtin", []],
   ["exec", ["-a"]],
   ["nohup", []],
-  ["time", ["-f", "-o"]],
-  ["nice", ["-n"]],
-  ["xargs", ["-I", "-n", "-L", "-P", "-d", "-E", "-s", "-a"]],
-  ["timeout", ["-s", "-k"]],
-  ["stdbuf", ["-i", "-o", "-e"]],
+  ["time", ["-f", "-o", "--format", "--output"]],
+  ["nice", ["-n", "--adjustment"]],
+  ["xargs", ["-I", "-n", "-L", "-P", "-d", "-E", "-s", "-a", "--max-args", "--max-lines", "--max-procs", "--delimiter", "--max-chars", "--arg-file", "--process-slot-var"]],
+  ["timeout", ["-s", "-k", "--signal", "--kill-after"]],
+  ["stdbuf", ["-i", "-o", "-e", "--input", "--output", "--error"]],
+  ["setsid", []],
+  ["caffeinate", ["-t", "-w"]],
+  ["unbuffer", []],
+  ["ionice", ["-c", "-n", "-p", "-P", "-u", "--class", "--classdata", "--pid", "--pgid", "--uid"]],
+  ["gtimeout", ["-s", "-k", "--signal", "--kill-after"]],
+  ["busybox", []],
 ]);
 const MUTATORS = new Set(["rm", "rmdir", "mv", "cp", "tee", "truncate", "chmod", "chown", "ln", "install", "touch", "dd", "unlink", "rsync", "shred"]);
 const MAX_NESTED_SHELLS = 3;
@@ -827,6 +834,16 @@ const APPROVAL_LABELS_MESSAGE =
   "The large-pr-approved and gate-change-approved labels are how a human approves an oversized PR or a lowered gate. " +
   "Do not apply them yourself: explain the need in the PR and ask a maintainer. A maintainer applies them. " +
   "Viewing or searching by label is fine; adding or removing these labels is not.";
+// gh's words without its -R/--repo flag, which may come before or after the
+// subcommand (gh -R o/r run rerun, gh run -R o/r rerun).
+function ghSubcommandWords(words) {
+  const rest = [];
+  for (let i = 1; i < words.length; i++) {
+    if (words[i] === "-R" || words[i] === "--repo") i++;
+    else if (!/^(?:-R.|--repo=)/.test(words[i])) rest.push(words[i]);
+  }
+  return rest;
+}
 const CI_RERUN_WORD = /\/actions\/(?:runs|jobs)\/[^/\s]+\/rerun/i;
 const CI_RERUN_MESSAGE =
   "Re-running a failed CI job turns harness-check green without a record, which hides a flaky test. " +
@@ -878,9 +895,10 @@ function commandWords(words, nestedCommands = []) {
         nestedCommands.push([splitString.value, ...words.slice(splitString.next)].join(" "));
         return [];
       }
-      i += optionsWithValue.includes(words[i]) ? 2 : 1;
+      const envClusterWithValue = wrapper === "env" && /^-[A-Za-z]*[uCPa]$/.test(words[i]);
+      i += optionsWithValue.includes(words[i]) || envClusterWithValue ? 2 : 1;
     }
-    if (wrapper === "timeout") i++;
+    if (wrapper === "timeout" || wrapper === "gtimeout") i++;
   }
   return words.slice(i);
 }
@@ -927,6 +945,58 @@ function findExecSegments(words, maskedWords) {
   return segments;
 }
 
+// Whether find may select a sensitive file: no -name or -iname test, a name
+// pattern that can match one (find's * also matches a leading ".", checked
+// against the patterns that do not end in ".*"), a start
+// path that is one, or tests and operators this check does not model (-path,
+// -regex, -not, -o, parentheses).
+const FIND_NAME_TESTS = new Set(["-name", "-iname"]);
+const FIND_FILE_OUTPUTS = new Set(["-fprint", "-fprint0", "-fls", "-fprintf"]);
+// Above this many start paths times name patterns the check does not run and the find asks.
+const MAX_FIND_CHECKS = 1000;
+const FIND_UNMODELLED = /^(?:-i?path|-i?wholename|-i?regex|-i?lname|-not|!|-o|-or|,|\(|\))$/;
+
+function findMaySelectSensitive(words, policy, ctx) {
+  let i = 1;
+  const starts = [];
+  while (i < words.length && !/^[-!(),]/.test(words[i])) starts.push(words[i++]);
+  if (starts.length === 0) starts.push(".");
+  const namePatterns = [];
+  for (; i < words.length; i++) {
+    if (FIND_EXEC_ACTIONS.has(words[i])) {
+      while (i < words.length && words[i] !== ";" && words[i] !== "+") i++;
+      continue;
+    }
+    if (FIND_UNMODELLED.test(words[i])) return true;
+    if (FIND_NAME_TESTS.has(words[i])) {
+      const pattern = words[i + 1] ?? "";
+      namePatterns.push(words[i] === "-iname" ? pattern.toLowerCase() : pattern);
+      i++;
+    }
+  }
+  if (namePatterns.length === 0 || starts.length * namePatterns.length > MAX_FIND_CHECKS) return true;
+  // The leading-"." reading skips patterns that end in ".*", or every *.ext would meet .env.* (.env.ext).
+  const dotSensitive = policy.sensitivePaths.filter((pattern) => !pattern.endsWith(".*"));
+  return starts.some(
+    (start) =>
+      touchesSensitive(start, policy, ctx) ||
+      namePatterns.some(
+        (pattern) =>
+          globTouchesSensitive(pattern, start, policy, ctx) ||
+          (/^[*?[]/.test(pattern) && globMatchesSensitive(withLeadingDot(pattern), dotSensitive))
+      )
+  );
+}
+
+// The pattern with its first wildcard matching a leading ".": ? and [...] stand for it, * may also match more.
+const withLeadingDot = (pattern) =>
+  pattern[0] === "?" ? `.${pattern.slice(1)}` : pattern[0] === "[" ? `.${pattern.slice(pattern.indexOf("]") + 1)}` : `.${pattern}`;
+
+const FIND_SELECTS_SENSITIVE_MESSAGE =
+  "find may select sensitive files (no -name test, a -name pattern that can match one, or -path, -regex, -not or -o) " +
+  "and passes them on to be read (-exec, a pipe, a command substitution or a file). Narrow it with -name patterns that cannot " +
+  "match a sensitive file, or confirm with the human.";
+
 // The script of "sh -c script" (also -lc, -e -o pipefail -c), else null.
 function shellScript(words) {
   let runsScriptArgument = false;
@@ -953,10 +1023,57 @@ function shellReadsStdin(words) {
   return true;
 }
 
+// The value of -c, a cluster ending in c (-qc), --command or --command=.
+function commandOptionValue(words) {
+  for (let j = 1; j < words.length; j++) {
+    const word = words[j];
+    if (word === "--") return null;
+    if (word.startsWith("--command=")) return word.slice("--command=".length);
+    if (word === "--command" || /^-[A-Za-z]*c$/.test(word)) return words[j + 1] ?? "";
+  }
+  return null;
+}
+
+// Programs that run a command given as an option value (su -c, script -c,
+// flock -c), or as the words after their own operands (script -q file cmd,
+// flock lockfile cmd), with the options that take a separate value.
+const OPERAND_COMMAND_RUNNERS = new Map([
+  ["script", { optionsWithValue: ["-t", "-T", "-I", "-O", "-B", "-E", "-m"], operandsBefore: 1 }],
+  ["flock", { optionsWithValue: ["-w", "--timeout", "-E", "--conflict-exit-code"], operandsBefore: 1 }],
+]);
+
+// su's command is one string, so its -c may come anywhere. script and flock
+// take -c only among their own options or, for flock, right after the lock
+// file: a later -c belongs to the command they run (git -c).
+const isCommandOption = (word) => word === "--command" || /^-[A-Za-z]*c$/.test(word);
+
+function optionRunnerCommand(program, words) {
+  if (program === "su") return commandOptionValue(words);
+  if (!OPERAND_COMMAND_RUNNERS.has(program)) return null;
+  const { optionsWithValue, operandsBefore } = OPERAND_COMMAND_RUNNERS.get(program);
+  let i = 1;
+  while (i < words.length && words[i].startsWith("-")) {
+    const word = words[i];
+    if (word === "--") {
+      i++;
+      break;
+    }
+    if (word.startsWith("--command=")) return word.slice("--command=".length);
+    if (isCommandOption(word)) return words[i + 1] ?? "";
+    i += optionsWithValue.includes(word) ? 2 : 1;
+  }
+  i += operandsBefore;
+  if (program === "flock" && isCommandOption(words[i] ?? "")) return words[i + 1] ?? "";
+  const command = words.slice(i);
+  return command.length > 0 ? command.join(" ") : null;
+}
+
 // The script a segment runs in a nested shell: sh -c, eval, or a here-doc
 // or here-string fed to a shell. null when there is none.
 function nestedScript(program, words, segment) {
   if (program === "eval") return words.slice(1).join(" ");
+  const runnerScript = optionRunnerCommand(program, words);
+  if (runnerScript !== null) return runnerScript;
   if (!SHELLS.has(program)) return null;
   return shellScript(words) ?? (segment.stdin !== undefined && shellReadsStdin(words) ? segment.stdin : null);
 }
@@ -1052,6 +1169,8 @@ function checkCommand(policy, command, ctx, depth = 0) {
   // files, its own substitutions) can change what a later glob matches.
   const firstGlobsNow = depth === 0 && !hasPatternGroup && !segments.some((segment) => segment.substitutionOf === 0);
   segments.forEach((segment, index) => {
+    const next = segments[index + 1];
+    segment.outputPiped = next?.pipedFrom === true && next.substitutionOf === segment.substitutionOf;
     findings.push(...checkSegment(policy, segment, ctx, depth, firstGlobsNow && index === 0));
   });
   return findings;
@@ -1211,6 +1330,52 @@ function changesGuardPackage(wrapperProgram, wrapperWords) {
   return false;
 }
 
+// A directory change after which the repository is unknown: cd, pushd or
+// popd to a target outside the session repository or one the check cannot
+// resolve, env -C, and GIT_DIR, GIT_WORK_TREE or GIT_COMMON_DIR set on the
+// command or exported. A bare push after it asks (the hook resolves only
+// "cd /abs && git push" and "git -C /abs push" written as the whole command).
+// A nested repository inside the session repository is not detected.
+const DIRECTORY_CHANGERS = new Set(["cd", "pushd", "popd"]);
+const GIT_LOCATION_ASSIGNMENT = /^(?:GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|CDPATH)=/;
+
+// env's own options, up to its command: -C/--chdir, or C in a short cluster before a letter that takes the rest
+// (-u NAME, -S string) as its value.
+function envChangesDirectory(words) {
+  const envAt = words.findIndex((word) => path.basename(word) === "env");
+  if (envAt === -1) return false;
+  for (let i = envAt + 1; i < words.length; i++) {
+    const word = words[i];
+    if (word === "--") return false;
+    if (word === "--chdir" || word.startsWith("--chdir=")) return true;
+    if (ASSIGNMENT.test(word) || word.startsWith("--")) continue;
+    if (!word.startsWith("-")) return false;
+    for (const letter of word.slice(1)) {
+      if (letter === "C") return true;
+      if (letter === "u" || letter === "S" || letter === "P") break;
+    }
+    if (/^-[A-Za-z]*[uSP]$/.test(word)) i++;
+  }
+  return false;
+}
+
+function isInsideRoot(target, ctx) {
+  const relative = path.relative(ctx.realRoot, ctx.realpath(path.resolve(ctx.cwd, target)));
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+function mayLeaveRepository(program, words, segment, ctx) {
+  if (segment.words.some((word) => GIT_LOCATION_ASSIGNMENT.test(word))) return true;
+  if (envChangesDirectory(segment.words)) return true;
+  if (!DIRECTORY_CHANGERS.has(program)) return false;
+  const operands = words.slice(1).filter((word) => word !== "--" && !/^-[LPe@]+$/.test(word));
+  if (program === "popd" || operands.length !== 1) return true;
+  const [target] = operands;
+  if (target === "-" || /[$`~*?[{]/.test(target) || !isInsideRoot(target, ctx)) return true;
+  // Missing now (created earlier in the command, maybe as a symlink), or a nested repository or worktree.
+  return !ctx.pathExists(target) || ctx.pathExists(path.join(target, ".git"));
+}
+
 // One simple command. Segments are checked in order, so a branch switch
 // (git checkout) is seen before a later git push in the same command line.
 function checkSegment(policy, segment, ctx, depth, expandsGlobs = false) {
@@ -1229,7 +1394,17 @@ function checkSegment(policy, segment, ctx, depth, expandsGlobs = false) {
     for (const command of nestedCommands) findings.push(...checkCommand(policy, command, ctx, depth + 1));
     for (const execSegment of execSegments) findings.push(...checkSegment(policy, execSegment, ctx, depth + 1));
   }
+  if (!ctx.pushTargetResolved && mayLeaveRepository(program, words, segment, ctx)) ctx.repositoryUnknown = true;
   if (program === "git") findings.push(...checkGit(policy, rules, words, ctx));
+  if (program === "find") {
+    const readsSelection =
+      execSegments.some((execSegment) => execSegment.words.some((word) => word.includes("{}"))) ||
+      segment.substitutionOf !== undefined ||
+      segment.outputPiped ||
+      words.some((word) => FIND_FILE_OUTPUTS.has(word)) ||
+      segment.redirects.some((target) => target !== "/dev/null");
+    if (readsSelection && findMaySelectSensitive(words, policy, ctx)) findings.push({ decision: "ask", message: FIND_SELECTS_SENSITIVE_MESSAGE });
+  }
   if (program === "rm" && rules.has("rm-rf-root")) findings.push(...checkRm(words, ctx));
   if (
     rules.has("approval-labels") &&
@@ -1240,7 +1415,7 @@ function checkSegment(policy, segment, ctx, depth, expandsGlobs = false) {
   }
   if (
     rules.has("ci-rerun") &&
-    ((program === "gh" && words[1] === "run" && words[2] === "rerun") ||
+    ((program === "gh" && ghSubcommandWords(words)[0] === "run" && ghSubcommandWords(words)[1] === "rerun") ||
       (LABEL_API_PROGRAMS.has(program) && words.some((word) => CI_RERUN_WORD.test(word))))
   ) {
     findings.push({ decision: "deny", message: CI_RERUN_MESSAGE });
@@ -1307,9 +1482,10 @@ function pushedBranch(refspec, effectiveBranch) {
 // substitution, --detach, a path that may be a file to restore) and
 // git worktree, git bisect, git stash pop or a git -C/--git-dir/--work-tree
 // checkout make the branch UNKNOWN_BRANCH: a later push without an explicit
-// branch then asks. cd does not change it: inside the same repository the
-// branch stays, and a bare push after cd is judged by the current branch
-// (deny on a protected branch, as without cd).
+// branch then asks. A cd inside the same repository keeps the branch; a
+// directory change the check cannot resolve (mayLeaveRepository) or git -C
+// makes the repository unknown for the rest of the command, so a later
+// checkout does not make a bare push predictable again.
 const UNKNOWN_BRANCH = Symbol("unknown branch");
 const BRANCH_CREATE_OPTIONS = {
   checkout: { long: ["--orphan"], letters: "bB" },
@@ -1364,8 +1540,9 @@ function trackBranchChange(subcommand, args, targetsOtherRepository, ctx) {
 }
 
 const UNKNOWN_BRANCH_PUSH_MESSAGE =
-  "The branch changed earlier in this command (git checkout, switch, worktree, bisect or stash to a branch the check cannot " +
-  "read), so it is unknown which branch this git push sends. Push with an explicit branch (git push origin <branch>), or " +
+  "The branch or repository changed earlier in this command (git checkout, switch, worktree, bisect or stash to a branch " +
+  "the check cannot read, or a directory change, git -C or GIT_DIR that may leave this repository), so it is unknown " +
+  "which branch this git push sends. Push with an explicit branch (git push origin <branch>), or " +
   "confirm with the human which branch is pushed.";
 
 const HOOKS_PATH_CONFIG_MESSAGE =
@@ -1461,7 +1638,9 @@ function checkGit(policy, rules, words, ctx) {
         message: `git push --all/--mirror/--branches also pushes protected branches (${policy.protectedBranches.join(", ")}). Push one feature branch and open a PR.`,
       });
     }
-    const branches = refspecs.length === 0 ? [ctx.effectiveBranch] : refspecs.map((spec) => pushedBranch(spec, ctx.effectiveBranch));
+    if (targetsOtherRepository && !ctx.pushTargetResolved) ctx.repositoryUnknown = true;
+    const localBranch = ctx.repositoryUnknown ? UNKNOWN_BRANCH : ctx.effectiveBranch;
+    const branches = refspecs.length === 0 ? [localBranch] : refspecs.map((spec) => pushedBranch(spec, localBranch));
     for (const branch of branches) {
       if (branch === UNKNOWN_BRANCH) {
         findings.push({ decision: "ask", message: UNKNOWN_BRANCH_PUSH_MESSAGE });

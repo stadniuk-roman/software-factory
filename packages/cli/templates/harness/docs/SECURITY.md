@@ -89,7 +89,21 @@ stay the last line. What the hook does not cover:
 - Glob is not hooked: it lists file names, and the `permissions.deny` Read rules cover its path.
 - Grep with no `path` searches the cwd; files there are protected only by the best-effort static rules and the Grep `glob` check.
 - A shell glob in the first simple command of the whole command string is judged by the files it matches on disk when the hook runs. It assumes the shell's default glob options: a shell configured with `dotglob` or `globdots` also matches hidden files, so `cat *` can read `.env`. Files that change between the check and the run are not seen, such as files created by a concurrent pipeline stage or by a background job from this or an earlier tool call. A glob directly followed by `(` (zsh qualifier, bash extglob) asks. Any other glob (after `cd x &&`, with braces or variables, unmatched, or past 10,000 directory entries read for the command) is checked against sensitive names without reading the filesystem: it may be blocked though nothing sensitive matches, and a bare `*` or `**` (`cat *`, `rm -rf dist/*`) names nothing and passes. Brace expansion in `rm` targets and `coproc` are not inspected.
-- `env -S`, `find -exec`, `watch` and `parallel` are inspected best effort.
+- `env -S`, `find -exec`, `watch`, `parallel`, `su -c`, `script` and `flock` are inspected best effort. A `find` whose
+  selection is read (`-exec ... {}`, a pipe, a command substitution, a redirect or `-fprint`) asks when it may select
+  a sensitive file: no `-name` test, a name that can match one, `-path`, `-regex`, `-not` or `-o`, or more than 1,000
+  start paths times names. Its leading-`.` check skips patterns that end in `.*`, so `-name '*.local'` can still
+  select `.env.local`.
+- A bare `git push` (or `git push origin HEAD`) asks after a directory change the check cannot resolve: `cd`, `pushd`
+  or `popd` to a target outside the repository, missing when the hook runs, holding a `.git`, or written with a
+  variable, `~`, `-` or a glob; `env -C`; `git -C`, `--git-dir` or `--work-tree`; `GIT_DIR`, `GIT_WORK_TREE`,
+  `GIT_COMMON_DIR` or `CDPATH` set in the command. The repository stays unknown for the rest of the command, so a later
+  checkout does not make a bare push predictable. `cd /abs/path && git push` and `git -C /abs/path push`, written as
+  the whole command, are judged by that repository's branch and push config. A repository nested deeper than the `cd`
+  target (`cd vendor/lib/src`) is judged by the session's branch, and segments are judged in text order, so a push in
+  a function, `trap` or loop body that runs after a later `cd` is not seen as such.
+- Code run by an interpreter (`python -c`, `node -e`) or built from a command substitution (`sh -c "$(...)"`) is not
+  inspected, so a push or read inside it is not seen.
 - Interpreters writing files (`node -e`, `python -c`) and `git rm`, `git mv`, `git stash` or `git update-index --assume-unchanged`/`--skip-worktree` on guardrail files do not ask.
 - Pushes run by other programs (ssh, docker, make, npm scripts) are not seen.
 - `guard-package` does not see bun, package managers launched through `corepack` or `npx`, a bare `pnpm update` within the pinned range, or the sf package installed from a path, tarball or `github:` spec that does not name it.

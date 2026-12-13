@@ -95,13 +95,14 @@ const isOversized = (value) => typeof value === "string" && value.length > MAX_I
 // symbolic-ref also works on an unborn branch (no commits yet); detached HEAD → null. The full ref name: --short prints
 // heads/main when a tag is also called main.
 function currentBranch(cwd) {
-  const res = spawnSync("git", ["symbolic-ref", "-q", "HEAD"], { cwd, encoding: "utf8" });
+  const res = spawnSync("git", ["symbolic-ref", "-q", "HEAD"], { cwd, encoding: "utf8", timeout: GIT_LOOKUP_TIMEOUT_MS });
   const head = res.status === 0 ? res.stdout.trim() : "";
   return head.startsWith("refs/heads/") ? head.slice("refs/heads/".length) : null;
 }
 
 // The only commands judged by another repository's branch. Each must be the whole command as written: nothing is
-// emulated, so any other form is judged by the session directory.
+// emulated. In any other form, a bare push after a directory change that may leave the session repository asks
+// (lib/policy.mjs).
 const TARGET_PATH = "(/[A-Za-z0-9._/-]+)";
 const PUSH_TAIL = "push(?: -u| --set-upstream)?(?: [A-Za-z0-9_][A-Za-z0-9_.-]*(?: HEAD)?)?";
 const OTHER_DIRECTORY_PUSHES = [
@@ -205,14 +206,16 @@ try {
   const cwd = hookInput.cwd || root;
   const policyModule = await import("../lib/policy.mjs");
   const { evaluate, expandShellGlob } = policyModule;
-  const mentionsGit = action.kind === "command" && typeof action.value === "string" && /\bgit\b/.test(action.value);
+  // Read for every command: the shell can spell git so that no text search finds it (g''it, \git).
+  const isCommand = action.kind === "command" && typeof action.value === "string";
   const target = action.kind === "command" ? otherPushTarget(action.value) : null;
   const session = loadPolicyFile(root, policyModule);
   const { policy, invalidFiles } = target ? withTargetProtectedBranches(session, target, policyModule) : session;
   let result = evaluate(policy, action, {
     root,
     cwd,
-    currentBranch: target ? target.branch : mentionsGit ? currentBranch(cwd) : null,
+    currentBranch: target ? target.branch : isCommand ? currentBranch(cwd) : null,
+    pushTargetResolved: Boolean(target),
     pathExists: (p) => existsSync(path.resolve(cwd, p)),
     expandGlob: (glob, budget) => expandShellGlob(glob, cwd, budget),
   });
