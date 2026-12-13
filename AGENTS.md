@@ -14,7 +14,7 @@ and enable the plugin. Adopters read the [README](README.md); this file is for c
 | Command, config and plugin reference | [docs/reference/commands.md](docs/reference/commands.md) |
 | Contributing (people), security reports | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) |
 | Release steps (maintainers) | [docs/RELEASING.md](docs/RELEASING.md) |
-| Release notes | [1.3.0](docs/releases/1.3.0.md), [1.2.2](docs/releases/1.2.2.md), [1.2.1](docs/releases/1.2.1.md), [1.2.0](docs/releases/1.2.0.md), [1.1.0](docs/releases/1.1.0.md), [1.0.2](docs/releases/1.0.2.md), [1.0.1](docs/releases/1.0.1.md), [1.0.0](docs/releases/1.0.0.md) |
+| Release notes | [1.3.1](docs/releases/1.3.1.md), [1.3.0](docs/releases/1.3.0.md), [1.2.2](docs/releases/1.2.2.md), [1.2.1](docs/releases/1.2.1.md), [1.2.0](docs/releases/1.2.0.md), [1.1.0](docs/releases/1.1.0.md), [1.0.2](docs/releases/1.0.2.md), [1.0.1](docs/releases/1.0.1.md), [1.0.0](docs/releases/1.0.0.md) |
 | History: BMAD stories and plans up to 1.0.0 (frozen) | [docs/archive/bmad/index.md](docs/archive/bmad/index.md) |
 | Guardrail policy for agents in this repo | [harness.guard.json](harness.guard.json) |
 | What `sf verify` runs (the commands table) | [docs/TESTING.md](docs/TESTING.md) |
