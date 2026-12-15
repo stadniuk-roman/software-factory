@@ -168,7 +168,21 @@ export function withAgentTeams(settingsText) {
   return `${JSON.stringify({ env: { ...settings.env, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1" }, ...settings }, null, 2)}\n`;
 }
 
-export function installScaffold({ templatesDir, target, version, name, description, runner, update = false, force = false, today, models = "default", teams = "off", dryRun = false }) {
+// A re-run without --teams must not call a file differing because of a team mode chosen at install: it reads the mode back.
+function keptTeamsMode(target) {
+  const read = (relative) => (existsSync(path.join(target, relative)) ? readFileSync(path.join(target, relative), "utf8") : null);
+  const settings = read(SETTINGS_FILE);
+  if (settings === null || !settings.includes("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS")) return "off";
+  let teammates;
+  try {
+    teammates = JSON.parse(read(MODELS_FILE) ?? "{}").teammates;
+  } catch {
+    return "ask";
+  }
+  return teammates === undefined || teammates === "allow" ? "on" : "ask";
+}
+
+export function installScaffold({ templatesDir, target, version, name, description, runner, update = false, force = false, today, models = "default", teams, dryRun = false }) {
   const { harness: previous, corrupt } = readHarnessFile(target);
   // .sf-harness.json is not a guarded file, so what it records is validated like input.
   const detected = detectRunner(target);
@@ -191,6 +205,7 @@ export function installScaffold({ templatesDir, target, version, name, descripti
 
   // A custom runner may wrap the package manager, so the script commands cannot be guessed.
   const scriptRows = runnerOverride ? [] : detectScriptRows(target, detected.script);
+  teams ??= update || existsSync(path.join(target, ".sf-harness.json")) ? keptTeamsMode(target) : "ask";
   const teamsOn = TEAM_MODES[teams] !== null;
   const render = (relative) => {
     const text = fill(readFileSync(path.join(harnessDir, relative), "utf8"));

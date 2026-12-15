@@ -1,6 +1,6 @@
 # 0006. Agent teams are opt-in at install, and the guard decides when a teammate may start
 
-Status: accepted
+Status: accepted (the `--teams` default is superseded by [0007](0007-teams-ask-by-default.md))
 Date: 2026-12-12
 Owner: Roman Stadniuk
 Supersedes: none

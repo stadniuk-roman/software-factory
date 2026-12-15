@@ -45,8 +45,8 @@ export const COMMAND_HELP = {
     summary: "install or update the harness in a repository",
     details:
       "--models default|economy picks the model policy written to a new harness.models.json (economy: haiku for search,\n" +
-      "digest and mechanical-edit, Explore mapped to search, at most 3 opus spawns per branch). --teams off|ask|on turns agent teams on in a new\n" +
-      ".claude/settings.json and sets teammates to ask or allow. In a terminal, a first install asks for both; a kept file\n" +
+      "digest and mechanical-edit, Explore mapped to search, at most 3 opus spawns per branch). --teams ask|off|on (default ask on a first install) turns agent teams on in a new\n" +
+      ".claude/settings.json and sets teammates to ask or allow; off leaves them off; an update reads the mode from the kept files. In a terminal, a first install asks for both; a kept file\n" +
       "is never rewritten, sf init prints what to change in it instead.",
     usage: "[dir] [--name <name>] [--description <text>] [--update] [--force] [--git-hooks] [--runner <prefix>] [--models <preset>] [--teams <mode>]",
     options: { name: { value: "name" }, description: { value: "text" }, runner: { value: "prefix" }, models: { value: "preset" }, teams: { value: "mode" }, update: {}, force: {}, "git-hooks": {} },

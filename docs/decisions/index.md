@@ -13,3 +13,4 @@ decisions live in each product repo's own `docs/decisions/`.
 | [0004](0004-public-npm-registry.md) | accepted | `sf-harness` is published as one package on public npmjs.com with no token (replaces the token consequence of 0002) |
 | [0005](0005-agent-model-policy.md) | accepted | The model of each agent role is declared in `harness.models.json` and enforced by `sf hook pretool` on every `Agent` call |
 | [0006](0006-team-and-model-presets.md) | accepted | Agent teams are opt-in at `sf init` (`--teams`, `--models` presets), and `teammates` in `harness.models.json` lets the guard allow, ask or deny a teammate spawn |
+| [0007](0007-teams-ask-by-default.md) | accepted | A first `sf init` defaults to `--teams ask`: agent teams on, the guard asks per teammate (changes the default of 0006) |
