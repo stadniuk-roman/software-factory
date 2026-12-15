@@ -101,8 +101,8 @@ async function askInstallQuestions(prompter) {
   }
   if (askTeams) {
     teams = await prompter.select("Agent teams", [
-      { value: "off", label: "off", hint: "no teammates" },
       { value: "ask", label: "ask", hint: "each teammate needs a reason and your approval" },
+      { value: "off", label: "off", hint: "no teammates" },
       { value: "on", label: "on", hint: "teammates start without asking" },
     ]);
   }
@@ -156,7 +156,7 @@ if (guided) {
   name ||= (await prompt.question(`Project name [${path.basename(target)}]: `)).trim() || path.basename(target);
   description ||= (await prompt.question("One-line project description: ")).trim() || undefined;
   if (askModels) models = await choose(prompt, "Models: default (today's models) or economy (haiku for search, Explore, digests and mechanical edits; at most 3 opus spawns per branch)", ["default", "economy"]);
-  if (askTeams) teams = await choose(prompt, "Agent teams: off, ask (each teammate needs a reason and your approval) or on", ["off", "ask", "on"]);
+  if (askTeams) teams = await choose(prompt, "Agent teams: ask (each teammate needs a reason and your approval), off or on", ["ask", "off", "on"]);
   prompt.close();
 }
 

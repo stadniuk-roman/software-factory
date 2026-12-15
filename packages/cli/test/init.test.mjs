@@ -135,7 +135,7 @@ test("the seeded settings wire the guard, the Stop hook, the read denials and th
   assert.equal(settings.hooks.Stop[0].hooks[0].command, 'cd "$CLAUDE_PROJECT_DIR" && pnpm exec sf hook stop');
   assert.equal(settings.hooks.SessionStart[0].hooks[0].command, 'cd "$CLAUDE_PROJECT_DIR" && pnpm exec sf hook session');
   assert.equal(settings.hooks.UserPromptSubmit[0].hooks[0].command, 'cd "$CLAUDE_PROJECT_DIR" && pnpm exec sf hook prompt');
-  assert.equal(settings.env, undefined, "agent teams are opt-in: sf init --teams");
+  assert.deepEqual(settings.env, { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1" }, "a first install turns agent teams on; sf init --teams off leaves them off");
   assert.deepEqual(settings.permissions.deny, claudeReadDenyRules(DEFAULT_POLICY.sensitivePaths));
   assert.deepEqual(settings.extraKnownMarketplaces["software-factory"].source, { source: "directory", path: "./node_modules/sf-harness" });
   assert.deepEqual(settings.enabledPlugins, { "sf@software-factory": true });

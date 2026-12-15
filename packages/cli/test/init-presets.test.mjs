@@ -22,10 +22,10 @@ const models = (dir) => {
 };
 const settings = (dir) => JSON.parse(readFile(dir, ".claude/settings.json"));
 
-test("a plain install keeps teams off and the default models, and hooks both names of the spawn tool", () => {
+test("a plain install turns teams on with teammates asked, keeps the default models, and hooks both names of the spawn tool", () => {
   const { dir } = installed();
-  assert.equal(settings(dir).env, undefined);
-  assert.deepEqual(models(dir), DEFAULT_MODEL_POLICY);
+  assert.deepEqual(settings(dir).env, { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1" });
+  assert.deepEqual(models(dir), { ...DEFAULT_MODEL_POLICY, teammates: "ask" });
   const matcher = settings(dir).hooks.PreToolUse[0].matcher.split("|");
   for (const tool of ["Agent", "Task"]) assert.ok(matcher.includes(tool), tool);
 });
@@ -80,7 +80,7 @@ test("--update with --models and --teams prints notes for the kept files too", (
 });
 
 test("on kept files --models and --teams print what to change and write nothing", () => {
-  const { dir } = installed();
+  const { dir } = installed(["--teams", "off"]);
   const before = [readFile(dir, "harness.models.json"), readFile(dir, ".claude/settings.json")];
   const { stdout, status } = init(dir, ["--models", "economy", "--teams", "ask"]);
   assert.equal(status, 0);
@@ -89,4 +89,12 @@ test("on kept files --models and --teams print what to change and write nothing"
   assert.match(stdout, /harness\.models\.json: set .*"agents": \{ "Explore": "search" \}/);
   assert.match(stdout, /harness\.models\.json: set "teammates": "ask"/);
   assert.match(stdout, /\.claude\/settings\.json: add "env": \{ "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" \}/);
+});
+
+test("--update after a plain install reports nothing differing, and --update keeps teams off for a repo installed with --teams off", () => {
+  for (const args of [[], ["--teams", "off"], ["--teams", "on"]]) {
+    const { dir } = installed(args);
+    const { stdout } = init(dir, ["--update"]);
+    assert.doesNotMatch(stdout, /differ from the current template/, args.join(" "));
+  }
 });

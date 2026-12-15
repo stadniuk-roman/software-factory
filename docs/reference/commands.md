@@ -65,9 +65,10 @@ On a terminal, a first install without `--name` and `--description` is guided, a
 - `--models default|economy`: the model policy written to a new `harness.models.json`. `economy` puts `search`,
   `digest` and `mechanical-edit` on haiku, maps the built-in `Explore` agent to `search`, and allows at most 3 opus
   spawns per branch.
-- `--teams off|ask|on`: `off` (default) leaves agent teams off. `ask` and `on` add
-  `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` to a new `.claude/settings.json` and set `teammates` to `ask` or `allow`
-  ([ADR 0006](../decisions/0006-team-and-model-presets.md)). On a terminal, a first install asks for both. Neither flag
+- `--teams ask|off|on`: `ask` (default on a first install) adds `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` to a new
+  `.claude/settings.json` and sets `teammates` to `ask`; `on` does the same with `allow`; `off` leaves agent teams off.
+  An `--update` or a re-run on an installed repo reads the mode back from the kept `.claude/settings.json` and `harness.models.json` (`off` when the variable is absent), so it changes nothing unless you pass the flag
+  ([ADR 0006](../decisions/0006-team-and-model-presets.md), [ADR 0007](../decisions/0007-teams-ask-by-default.md)). On a terminal, a first install asks for both. Neither flag
   rewrites a file the repo already has: `sf init` prints what to change in it.
 - `--update`: refresh the managed workflow where it still matches the template, add missing files, remove unedited
   managed files that left the template (an edited one is kept and reported), and list template changes to files you own as notes.
