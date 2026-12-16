@@ -1,12 +1,14 @@
 ---
 name: migration
 description: Change a schema, stored data, a public interface or a dependency major version. Use for work that cannot be undone by reverting a commit, together with the feature or bugfix skill when the same change also adds or repairs behavior. Covers plan, expand/contract steps, rollback and human approval.
-last-reviewed: 2026-12-11
+last-reviewed: 2026-12-16
 ---
 
 # Migration
 
 Needs the `sf` CLI and the `sf init` scaffold (`sf:harness` installs them). Run `sf` through the project's runner, as `AGENTS.md` writes it. If a file or command named here is missing, skip only what needs it and say so. Never skip review or verification this way: without a prompt file, still spawn the agent; without `sf`, run the project's own test, lint and type-check commands and report the change as not verified by `sf`; if there are none, stop.
+
+Who builds: the lead delegates as the `feature` skill's "Spawning agents" says (at most about 20 lines of its own per plan step, or per PR without a plan).
 
 Treat a migration as `high` risk (the project's `harness.review.json` names the paths): a human approves, and the agent never runs one against production.
 

@@ -1,12 +1,14 @@
 ---
 name: bugfix
 description: Fix a defect with a failing test first. Use when the task is to repair behavior that is wrong, not to add behavior. Covers reproduction, root cause, regression test, minimal fix, a review pass and a guard against recurrence.
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-16
 ---
 
 # Bugfix
 
 Needs the `sf` CLI and the `sf init` scaffold (`sf:harness` installs them). Run `sf` through the project's runner, as `AGENTS.md` writes it. If a file or command named here is missing, skip only what needs it and say so. Never skip review or verification this way: without a prompt file, still spawn the agent; without `sf`, run the project's own test, lint and type-check commands and report the change as not verified by `sf`; if there are none, stop.
+
+Who builds: the lead delegates as the `feature` skill's "Spawning agents" says (at most about 20 lines of its own per plan step, or per PR without a plan). Reproduction goes to `builder`, wide reads to `search`.
 
 1. **Reproduce.** Get the failure to happen on demand and note the exact input, state and output. If you cannot reproduce it, say so and stop; do not fix a guess.
 2. **Failing test.** Write the smallest test that fails because of the bug, in the nearest test file. Run it and read the failure: it must fail for the reason in the bug report, not for a typo.

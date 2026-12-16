@@ -1,12 +1,14 @@
 ---
 name: refactor
 description: Change structure without changing behavior. Use when the task is cleanup, renaming, extraction or moving code. Covers a green baseline, behavior-preserving steps and justification of every test change.
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-16
 ---
 
 # Refactor
 
 Needs the `sf` CLI and the `sf init` scaffold (`sf:harness` installs them). Run `sf` through the project's runner, as `AGENTS.md` writes it. If a file or command named here is missing, skip only what needs it and say so. Never skip review or verification this way: without a prompt file, still spawn the agent; without `sf`, run the project's own test, lint and type-check commands and report the change as not verified by `sf`; if there are none, stop.
+
+Who builds: the lead delegates as the `feature` skill's "Spawning agents" says (at most about 20 lines of its own per plan step, or per PR without a plan). Renames and moves across many files go to `mechanical-edit`.
 
 1. **Green baseline.** Run `sf verify` before touching anything. Not green: stop and report; a refactor on a red baseline cannot be judged.
 2. **Pin behavior.** If the code you will move has no test, write a characterization test first (assert what it does today, even if odd) and commit it separately.
