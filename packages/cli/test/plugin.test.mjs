@@ -326,6 +326,13 @@ test("the feature skill says who builds, and the other build skills point at it"
     "A spawn blocked by a budget: stop and ask",
     "records why in the plan's decision log",
     "does not re-delegate",
+    "names the task (the spec and AC ids, or the bug report or plan step) and the file paths; it pastes no file contents",
+    "The prompt also states these rules",
+    "A change to a contract or the design that your task does not include stops you",
+    "Report an unrelated problem, do not fix it",
+    "Stop after two failed attempts at the same check",
+    "the lead does not respawn or take over for that check",
+    "checks that `git status --short` lists the files the builders claim and no others",
   ]) assert.ok(feature.includes(rule), rule);
   for (const name of ["bugfix", "refactor", "migration"]) {
     assert.match(skillText(name), /Who builds: the lead delegates as the `feature` skill's "Spawning agents" says/, name);
