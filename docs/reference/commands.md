@@ -204,7 +204,8 @@ back to the agent. It lets the stop through when the agent is already continuing
 ### `sf hook session`
 
 The Claude Code `SessionStart` hook. It adds the resolved model policy (the role table, the spawn rules and the
-budgets) to the agent's context, so spawns name the right model without a Bash call each. When the session's model
+budgets) to the agent's context, so spawns name the right model without a Bash call each. It also says that the lead delegates build
+work ([ADR 0008](../decisions/0008-lead-delegates-build-work.md)). When the session's model
 belongs to another family than the `lead` role (not `inherit`), it adds a warning for the agent to pass on: no hook
 can enforce the main session's model. It always exits 0.
 

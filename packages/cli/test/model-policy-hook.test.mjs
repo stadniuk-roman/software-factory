@@ -164,6 +164,15 @@ test("sf hook session puts the role table in the agent's context", () => {
   assert.doesNotMatch(output.additionalContext, /lead role/);
 });
 
+test("sf hook session says the lead delegates build work, in every team mode", () => {
+  const dir = installedProject();
+  for (const teammates of ["allow", "ask", "deny"]) {
+    withPolicy(dir, { teammates });
+    const context = JSON.parse(session(dir, recorded("session-start", dir)).stdout).hookSpecificOutput.additionalContext;
+    assert.match(context, /lead \(main session\) delegates build work to builder subagents/, teammates);
+  }
+});
+
 test("sf hook session warns when the session runs on another model than the lead role", () => {
   const dir = installedProject();
   withPolicy(dir, { roles: { lead: "opus" } });

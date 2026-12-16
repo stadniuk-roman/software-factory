@@ -318,6 +318,20 @@ test("the build skills point at the verify rules and keep the safety rules inlin
   }
 });
 
+test("the feature skill says who builds, and the other build skills point at it", () => {
+  const feature = skillText("feature");
+  for (const rule of [
+    "the lead (the main session) delegates build work",
+    "at most about 20 lines per plan step",
+    "A spawn blocked by a budget: stop and ask",
+    "records why in the plan's decision log",
+    "does not re-delegate",
+  ]) assert.ok(feature.includes(rule), rule);
+  for (const name of ["bugfix", "refactor", "migration"]) {
+    assert.match(skillText(name), /Who builds: the lead delegates as the `feature` skill's "Spawning agents" says/, name);
+  }
+});
+
 test("the AGENTS.md template names every skill", () => {
   const catalog = templateText("AGENTS.md").split("\n").find((line) => line.startsWith("| Task skills:"));
   for (const name of skillNames()) assert.ok(catalog.includes(name), name);

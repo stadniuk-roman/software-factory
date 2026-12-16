@@ -38,6 +38,7 @@ function contextFor(hookInput, { loadModelPolicy, modelFamily, roleTable, MODELS
     deny: "Teammates are \"deny\": spawn background subagents (no name), never an agent team.",
   }[policy.teammates];
   lines.push(teamRule);
+  lines.push("The lead (main session) delegates build work to builder subagents and edits at most about 20 lines itself per plan step (per PR without a plan); the feature skill has the rule. A builder or teammate builds its own task and does not re-delegate.");
   const lead = policy.roles.lead;
   const family = modelFamily(hookInput.model);
   if (lead !== "inherit" && family !== null && family !== lead) {

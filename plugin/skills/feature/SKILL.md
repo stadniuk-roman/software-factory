@@ -1,7 +1,7 @@
 ---
 name: feature
 description: Build a feature from spec to a change ready for review. Use when the task adds or changes behavior, whether a user sees it or it is reached through an API, CLI or library. A schema, stored data or contract change also loads the migration skill. Covers spec, plan, the light and full paths, red/green implementation, verification and independent review.
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-16
 ---
 
 # Feature
@@ -22,6 +22,8 @@ What the change does decides. The risk tier of the files (`harness.review.json`)
 Every `Agent` call passes `model`: the model `harness.models.json` names for the job's role. The session context lists the roles (`sf hook session`); `sf models --role <role>` prints one. `sf:reviewer` and `sf:advisor` take their role from their type; any other spawn puts `[role: <role>]` in its description (`builder`, `fixer`, `e2e`, `spec-review`, `spec-review-cross`, `search`, `digest`, `mechanical-edit`). A teammate's prompt also has a line `model: <alias>`. A spawn without a role names one of the model aliases the policy accepts for a role, never `best`, `default` or `opusplan`. `sf hook pretool` blocks a spawn that does not follow the policy: fix the call. Only a human changes the policy.
 
 Subagent or team: a background subagent (no `name`) for each builder that owns its own files once the contract it builds against is settled and committed, and for every read-only job. An agent team only when builders must agree on a contract while both write code; a teammate is a full session and costs more. When the policy's `teammates` is `ask`, the teammate's description carries `[team: <reason>]` and the human decides.
+
+Who builds: the lead (the main session) delegates build work to subagents. It keeps git, gates, `sf verify`, the plan and its own edits of at most about 20 lines per plan step (per PR without a plan; tests count, generated files do not), such as shared wiring and small review fixes. A whole change under that limit is built inline. Code, tests, red and mutation runs go to `builder`, end-to-end tests to `e2e`, larger review fixes to `fixer`, wide reads to `search`. A coupled change with no separable files goes to one builder, not a wave. A contract several builders share goes to one builder first; the lead commits it, then builders that own separate files work in parallel. A builder returns the files changed, the red failure, the mutants run (with why any survived), its decisions and departures from the spec, each changed or removed assertion with its reason, and for a bug the root cause; the lead reads that and the diff stat, and the reviewer reads the diff. Without the `Agent` tool, build inline and say so in the PR. A spawn blocked by a budget: stop and ask, do not build it inline. A lead that builds more records why in the plan's decision log (no plan: the PR description). A builder, fixer or teammate builds its own task and does not re-delegate.
 
 ## Steps
 
